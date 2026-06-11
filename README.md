@@ -1,217 +1,250 @@
-# Hermes Edu Agent — K12 编程教育 AI 智能体
+# Hermes Edu Agent v2.0.0
 
-基于 Python + FastAPI + DeepSeek 的教学管理平台，覆盖教师、学生、家长三类用户场景。
+基于 [Nous Research Hermes Agent](https://github.com/NousResearch/hermes-agent) v0.16 插件架构二次开发的 K12 编程教育 AI 智能体。
 
-## 快速启动
+## 架构
 
-```bash
-# 1. 安装依赖
-pip install fastapi uvicorn openai pyyaml croniter pdfplumber rank-bm25 scikit-learn
-
-# 2. 设置 API Key
-set OPENAI_API_KEY=sk-xxx          # Windows
-export OPENAI_API_KEY=sk-xxx       # Mac/Linux
-
-# 3. 启动
-cd D:\hermes-edu-agent
-python main.py
+```
+┌─────────────────────────────────────────────────────────────────┐
+│             Hermes Agent v0.16 Core (不动)                       │
+│  AIAgent → Model Providers (30+) → Tool Registry → Gateway      │
+├─────────────────────────────────────────────────────────────────┤
+│  插件层 (hermes-edu)                                             │
+│  ┌──────────────────────┐  ┌──────────────────────────────────┐ │
+│  │ edu-rag              │  │ edu-profile                      │ │
+│  │ ContextEngine        │  │ ProfileManager                   │ │
+│  │ · BM25+Dense+Keyword │  │ · 六维学生画像                   │ │
+│  │ · Reranker 精排      │  │ · EMA 置信度                     │ │
+│  │ · 14条预置知识       │  │ · 双源融合更新                   │ │
+│  │ · 38个触发词         │  │ · JSON 持久化                    │ │
+│  └──────────────────────┘  └──────────────────────────────────┘ │
+├─────────────────────────────────────────────────────────────────┤
+│  技能层 (5 个 SKILL.md)                                          │
+│  student-tutor / teacher-assistant / parent-insight             │
+│  code-reviewer / project-guide                                  │
+├─────────────────────────────────────────────────────────────────┤
+│  编排层 (Hermes 原生 Kanban + Cron)                               │
+│  · 5 种教学任务模板     · 5 个定时任务     · 4 条预警规则        │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-浏览器打开 **http://localhost:8080**。
+## 快速开始
 
-### 启动参数
+### 前置条件
+
+- Python 3.11+
+- [Hermes Agent](https://github.com/NousResearch/hermes-agent) v0.16+
+- LLM API Key (DeepSeek / OpenAI / Anthropic 等)
+
+### 安装
 
 ```bash
-python main.py --port 8080          # 指定端口
-python main.py --no-cron            # 不启动定时任务
-python main.py --no-dispatch        # 不启动看板自动调度
-python main.py --demo-students 5    # 预创建5个演示学生
+# 1. 安装 Hermes Agent
+pip install hermes-agent
+
+# 2. 安装 EDU 插件
+git clone <this-repo> /path/to/hermes-edu-agent
+ln -s /path/to/hermes-edu-agent ~/.hermes/plugins/hermes-edu
+
+# 3. 配置 API Key
+echo "DEEPSEEK_API_KEY=sk-xxx" >> ~/.hermes/.env
+
+# 4. 启用插件
+hermes plugins enable hermes-edu
+
+# 5. 启动
+hermes --skill hermes-edu:student-tutor
 ```
 
 ### 配置
 
-编辑 `config.yaml` 设置模型和 API：
+编辑 `~/.hermes/config.yaml`：
 
 ```yaml
-agent:
-  model: "deepseek-chat"
-  base_url: "https://api.deepseek.com/v1"
-  # api_key 优先从环境变量 OPENAI_API_KEY 读取
+plugins:
+  enabled:
+    - hermes-edu
+
+model:
+  provider: deepseek        # 或 anthropic / openai / openrouter
+  default: deepseek-chat
 ```
 
----
+## 功能模块
 
-## 前端页面操作
+### 1. 教学技能 (Skills)
 
-前端有 **4 个页签**，顶部导航栏切换：
+5 个教学角色技能，通过 SKILL.md 声明式定义：
 
-### 1. 看板
+| 技能 | 角色 | 用途 |
+|------|------|------|
+| `student-tutor` | 学生 | 个性化编程辅导，适配学习风格 |
+| `teacher-assistant` | 教师 | 学情分析、练习生成、教学周报 |
+| `parent-insight` | 家长 | 成长报告、术语翻译、亲子建议 |
+| `code-reviewer` | 学生 | 适龄代码评审，三明治反馈法 |
+| `project-guide` | 学生 | 脚手架式项目引导 |
 
-教学任务管理面板，4 列 Kanban：
-
+使用方式：
+```bash
+hermes --skill hermes-edu:student-tutor    # CLI 启动指定技能
+/skill student-tutor                        # 对话中切换技能
 ```
-backlog → in_progress → review → done
-(待处理)   (进行中)     (待审核)  (已完成)
+
+### 2. 知识库 RAG (edu-rag)
+
+BM25 + Dense + Keyword 三路检索，Cross-encoder 精排。
+
+**预置知识：** 14 条，覆盖 Scratch (7) + Python (6) + AI 通识 (1)
+
+**检索流程：** 用户查询 → 查询改写 → 三路检索 → Reranker 精排 → Top-K
+
+**工具：**
+- `edu_search` — 搜索编程教育知识库
+- `edu_rag_stats` — 查看知识库统计
+
+### 3. 学生画像 (edu-profile)
+
+六维学生画像系统，对话驱动自动更新。
+
+| 维度 | 可选标签 |
+|------|---------|
+| learning_style | visual / auditory / kinesthetic / reading |
+| knowledge_mastery | 按知识点: 0.0-1.0 |
+| interest | game / animation / story / tool / math / art / music |
+| emotional_state | positive / neutral / frustrated / disengaged |
+| interaction | active / passive / curious / avoidant |
+| progress_speed | fast / normal / slow / stuck |
+
+**更新机制：** 对话结束 → 正则关键词检测 + LLM 语义分析 → 双源融合 (regex×0.85 | LLM×原分 | 双源→0.4:0.6)
+
+**工具：**
+- `student_profile_view` — 查看学生画像 + 教学策略建议
+- `student_profile_update` — 更新学生画像标签
+- `student_list` — 列出所有学生
+
+**演示数据：** 张三、李四、王五 (3 个预置学生)
+
+### 4. 看板任务 (Kanban)
+
+基于 Hermes 原生 7 状态看板，5 种教学任务模板：
+
+| 模板 | 优先级 | 用途 |
+|------|--------|------|
+| `learning_analysis` | high | 学情分析：薄弱点诊断 + 改进建议 |
+| `exercise_generation` | medium | 分层练习生成：基础/提高/挑战 |
+| `weekly_report` | medium | 教学周报：正确率 + 进步趋势 |
+| `parent_report` | medium | 家长报告：300字，零术语 |
+| `student_alert` | high | 学生预警：干预方案制定 |
+
+使用方式：
+```bash
+/edu-task learning_analysis 张三    # 创建学情分析任务
+hermes kanban list                   # 查看看板
 ```
 
-**创建任务：**
-1. 在顶部输入框填写任务标题（如"给张三出 5 道循环题"）
-2. 可选填写补充说明
-3. 点击"创建任务 (AI 执行)"
+### 5. 定时任务 (Cron)
 
-**任务自动流转：**
-- 创建 → backlog → 最多 30 秒后被 AI Worker 自动认领 → in_progress
-- AI 执行完毕 → 自动移入 review
-- 教师点击任务卡片审核：**通过** 或 **驳回**（驳回会回到 backlog）
+5 个教学自动化任务：
 
-**不需要手动认领或完成 — 全自动。**
+| 任务 | 调度 | 说明 |
+|------|------|------|
+| 每日学习异常巡检 | 每天 8:07 | 检查失联/情绪/正确率异常 |
+| 每周学情周报 | 周一 17:03 | 班级教学数据汇总 |
+| 每月家长报告 | 每月1号 10:03 | 每位学生月度报告 |
+| 竞品周报 | 周一 9:07 | 编程教育赛道动态 |
+| 论文追踪 | 周三 14:13 | arXiv 教育 AI 论文 |
 
-### 2. AI 对话
+### 6. 预警规则 (Alerts)
 
-自然语言交互入口，三角色切换：
+4 条自动预警规则，触发时在看板创建高优先级任务：
 
-| 角色 | 用途 | 自动激活的技能 |
-|------|------|-------------|
-| 学生视角 | 提问编程问题 | student-tutor |
-| 教师视角 | 学情分析、出题、写报告 | teacher-assistant |
-| 家长视角 | 查看孩子学习情况 | parent-insight |
+| 规则 | 紧急度 | 触发条件 |
+|------|--------|---------|
+| 连续正确率下降 | 高 | 连续 3 周正确率趋势向下 |
+| 超过3天未登录 | 中 | 流失风险检测 |
+| 高频负面情绪 | 中 | 负面信号占比 > 40%，对话 > 10 轮 |
+| 知识点停留过久 | 低 | 花费时间 > 预期 × 2 |
 
-支持斜杠命令手动切换技能：`/code-reviewer` `/project-guide`
+## 斜杠命令
 
-输入学生姓名可将该学生的六维画像注入对话上下文。
+| 命令 | 用途 |
+|------|------|
+| `/edu-status` | 查看插件状态：知识库、画像、定时任务 |
+| `/edu-search <关键词>` | 手动搜索编程知识库 |
+| `/edu-task <模板> <学生>` | 创建教学看板任务 |
+| `/edu-cron` | 查看定时任务列表 |
 
-### 3. 定时任务
+## API 工具
 
-5 个内置自动化任务：
+| 工具 | 所属模块 |
+|------|---------|
+| `edu_search` | edu-rag: 搜索知识库 |
+| `edu_rag_stats` | edu-rag: 知识库统计 |
+| `student_profile_view` | edu-profile: 查看画像 |
+| `student_profile_update` | edu-profile: 更新画像 |
+| `student_list` | edu-profile: 学生列表 |
 
-| 任务 | 触发时间 | 做什么 |
-|------|---------|--------|
-| 每日学习异常巡检 | 每天 8:30 | 检查异常学生 → 输出汇总 |
-| 每周学情周报 | 周一 17:00 | 各班教学数据汇总 |
-| 每月家长报告 | 每月 1 号 10:00 | 每位学生月度报告 |
-| 竞品周报 | 周一 9:00 | 编程教育赛道动态 |
-| 论文追踪 | 周三 14:00 | arXiv 教育 AI 论文 |
-
-每个任务旁边有**"立即执行"**按钮，可手动触发。
-
-### 4. 学生画像
-
-查看和刷新学生六维标签数据：
-- 学习风格（视觉/听觉/动手/阅读）
-- 知识点掌握度
-- 兴趣偏好
-- 情感状态
-- 互动模式
-- 进步速度
-
----
-
-## 核心触发方式
-
-系统有 **5 种触发方式**：
-
-| 方式 | 入口 | 谁触发 | 走哪个 Profile |
-|------|------|--------|--------------|
-| **Web 对话** | AI 对话页签 | 学生/教师/家长手动输入 | Teacher |
-| **看板任务** | 看板页签创建任务 | 教师创建 → AI Worker 自动执行 | AI Worker |
-| **定时任务** | 定时任务页签 | Cron 到点自动触发 | AI Monitor |
-| **预警规则** | 后台自动轮询 | 条件满足自动建预警任务 | AI Monitor |
-| **斜杠命令** | AI 对话中输入 `/code-reviewer` | 手动 | Teacher |
-
----
-
-## 核心功能模块
+## 目录结构
 
 ```
 hermes-edu-agent/
-├── main.py              ← 启动入口
-├── config.yaml          ← 配置文件
+├── __init__.py                    # register(ctx) — 插件入口
+├── plugin.yaml                    # 插件元数据
+├── pyproject.toml                 # pip install 支持
 │
-├── board/               ← B端看板
-│   ├── manager.py       ← SQLite 状态机
-│   ├── dispatcher.py    ← 30s 自动调度器
-│   └── templates.py     ← 5 种任务模板
+├── edu_rag/                       # ContextEngine: 知识库 RAG
+│   ├── __init__.py                #   EduRAGContextEngine
+│   ├── knowledge_store.py         #   统一知识库
+│   ├── knowledge.py               #   14条预置知识
+│   ├── triggers.py                #   38个触发词
+│   ├── _utils.py                  #   Embedding (TF-IDF 兜底)
+│   └── retrievers/                #   BM25/Dense/Keyword/Reranker
 │
-├── agent/               ← Agent 引擎
-│   ├── loop.py          ← LLM 工具调用循环
-│   ├── tools.py         ← 6 个内置工具
-│   └── skills.py        ← 5 个教学技能
+├── edu_profile/                   # ProfileManager: 学生画像
+│   ├── __init__.py                #   EduProfileProvider
+│   ├── student.py                 #   六维画像 + EMA + 双源融合
+│   └── store.py                   #   JSON 原子写入
 │
-├── profile/             ← 学生画像
-│   ├── student.py       ← 六维画像 + 双源融合
-│   └── store.py         ← JSON 持久化
+├── edu_cron/                      # 定时任务 + 预警规则
+│   ├── __init__.py                #   5个定时任务注册
+│   └── alerts.py                  #   4条预警规则引擎
 │
-├── cron/                ← 定时任务
-│   ├── scheduler.py     ← croniter 调度器
-│   └── jobs.py          ← 5 个任务 + 4 条预警规则
+├── edu_kanban/                    # 看板模板
+│   └── __init__.py                #   5种任务模板
 │
-├── rag/                 ← 知识库检索
-│   ├── engine.py        ← RAG 引擎
-│   ├── knowledge_store.py ← 统一知识库
-│   ├── chunking.py      ← 6 种分块策略
-│   ├── metrics.py       ← 5 个评估指标
-│   ├── benchmark.py     ← 自动选最优策略
-│   ├── pdf_parser.py    ← PDF 双引擎解析
-│   └── retrievers/      ← 三路检索 (BM25 + Dense + Keyword)
+├── skills/edu/                    # SKILL.md 教学技能
+│   ├── student-tutor/SKILL.md
+│   ├── teacher-assistant/SKILL.md
+│   ├── parent-insight/SKILL.md
+│   ├── code-reviewer/SKILL.md
+│   └── project-guide/SKILL.md
 │
-├── web/                 ← Web 前端
-│   ├── api.py           ← FastAPI 15 个端点
-│   └── static.py        ← 内嵌 HTML 面板
-│
-└── docs/                ← 设计文档
+├── archive/                       # 原 edu-agent 参考代码
+└── docs/                          # 设计文档
 ```
 
-### 三端 Profile 权限
+## 技术栈
 
-| 工具 | Teacher | AI Worker | AI Monitor |
-|------|---------|-----------|------------|
-| search_knowledge | ✅ | ✅ | ✅ |
-| query_board | ✅ | ✅ | ✅ |
-| view_student_profile | ✅ | ✅ | ✅ |
-| run_python | ✅ | ✅ | ❌ |
-| create_board_task | ✅ | ❌ | ✅(预警时) |
-| update_student_profile | ✅ | ❌ | ❌ |
+- **Agent 框架:** Hermes Agent v0.16 (Nous Research)
+- **语言:** Python 3.11+
+- **LLM:** DeepSeek / Claude / GPT / 任意 OpenAI-compatible
+- **检索:** BM25 (rank-bm25) + Dense (sentence-transformers/TF-IDF) + Keyword
+- **精排:** Cross-encoder (BGE-Reranker / TF-IDF fallback)
+- **存储:** JSON 文件 (学生画像) + SQLite (看板, Hermes 原生)
+- **调度:** Hermes 原生 cron (croniter)
 
-### 学生画像更新 — 双源融合
+## 扩展点映射
 
-```
-对话结束 → 正则关键词检测 + LLM 语义分析
-              │                │
-         regex×0.85       LLM 原分
-              │                │
-              └──── 双源都命中 ────┘
-                      │
-              regex×0.4 + LLM×0.6
-                      │
-                   写入画像
-```
+| Hermes 扩展点 | 本插件实现 | 对应原模块 |
+|-------------|----------|----------|
+| ContextEngine | `EduRAGContextEngine` | `archive/rag/` |
+| Tool Registry | `edu_search` 等 5 个工具 | `archive/agent/tools.py` |
+| Skills (SKILL.md) | 5 个教学技能 | `archive/agent/skills.py` |
+| Hooks | pre/post_llm_call, on_session_start | — |
+| Kanban | 5 种任务模板 | `archive/board/templates.py` |
+| Cron | 5 个定时任务 | `archive/cron/jobs.py` |
+| Slash Commands | /edu-status 等 4 个 | — |
 
-### PDF 知识库
+## License
 
-```bash
-# 导入 PDF 到知识库
-python -m rag.benchmark docs/example.pdf    # 自动选最优分块策略
-
-# 跑分块策略对比
-python -m rag.benchmark docs/example.pdf --compare
-```
-
----
-
-## API 端点
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/` | 前端页面 |
-| GET | `/api/board/tasks` | 看板任务列表 |
-| POST | `/api/board/tasks` | 创建任务 |
-| POST | `/api/board/tasks/{id}/claim` | 认领任务 |
-| POST | `/api/board/tasks/{id}/complete` | 完成任务 |
-| POST | `/api/board/tasks/{id}/approve` | 审核通过 |
-| POST | `/api/board/tasks/{id}/reject` | 驳回任务 |
-| GET | `/api/cron/jobs` | 定时任务列表 |
-| POST | `/api/cron/trigger/{id}` | 手动触发 |
-| POST | `/api/agent/chat` | Agent 对话 |
-| GET | `/api/profile/{name}` | 学生画像 |
-| POST | `/api/profile/update` | 更新画像 |
-| GET | `/api/health` | 健康检查 |
+MIT

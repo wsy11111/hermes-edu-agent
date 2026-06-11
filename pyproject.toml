@@ -1,0 +1,18 @@
+[project]
+name = "hermes-edu-agent"
+version = "2.0.0"
+description = "Hermes Edu Agent — K12 编程教育 AI 智能体，基于 Nous Research Hermes Agent 框架"
+requires-python = ">=3.11"
+dependencies = [
+    "hermes-agent>=0.16.0",
+]
+
+[project.entry-points."hermes_agent.plugins"]
+hermes-edu = "hermes_edu_agent"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["plugin"]

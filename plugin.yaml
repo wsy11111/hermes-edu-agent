@@ -1,0 +1,16 @@
+name: hermes-edu
+version: "2.0.0"
+description: "Hermes Edu Agent — K12 编程教育 AI 智能体，基于 Nous Research Hermes Agent 框架"
+author: "Hermes Edu Team"
+kind: standalone
+requires_env: []
+provides_tools:
+  - edu_search
+  - edu_rag_stats
+  - student_profile_view
+  - student_profile_update
+  - student_list
+provides_hooks:
+  - pre_llm_call
+  - post_llm_call
+  - on_session_start

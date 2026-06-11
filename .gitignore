@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+*.egg
 
 # Database
 *.db
@@ -10,10 +11,13 @@ __pycache__/
 
 # Environment
 .env
+.env.*
 
 # IDE
 .idea/
 .vscode/
+*.swp
+*.swo
 
 # OS
 .DS_Store
@@ -21,3 +25,10 @@ Thumbs.db
 
 # Student data (contains PII)
 ~/.hermes-edu/student-profiles/
+
+# Hermes
+.hermes/
+
+# Build
+dist/
+build/
