@@ -33,30 +33,49 @@
 ### 前置条件
 
 - Python 3.11+
-- [Hermes Agent](https://github.com/NousResearch/hermes-agent) v0.16+
 - LLM API Key (DeepSeek / OpenAI / Anthropic 等)
 
-### 安装
+### 方式一：Web 面板启动（推荐）
+
+```bash
+# 1. 克隆项目
+git clone https://github.com/wsy11111/hermes-edu-agent.git
+cd hermes-edu-agent
+
+# 2. 安装依赖
+pip install fastapi uvicorn openai pyyaml
+
+# 3. 配置 API Key
+echo "DEEPSEEK_API_KEY=sk-xxx" >> ~/.hermes/.env
+
+# 4. 启动
+python web_server.py --port 8080
+```
+
+浏览器打开 **http://localhost:8080**，即可使用教学管理面板：
+- **看板** — 4 列 Kanban（创建/认领/完成/审核）
+- **AI 对话** — SSE 流式，三角色切换（学生/教师/家长）
+- **定时任务** — 5 个教学自动化任务
+- **学生画像** — 六维画像 + 教学策略建议
+
+### 方式二：Hermes Agent 插件模式
 
 ```bash
 # 1. 安装 Hermes Agent
 pip install hermes-agent
 
-# 2. 安装 EDU 插件
-git clone <this-repo> /path/to/hermes-edu-agent
-ln -s /path/to/hermes-edu-agent ~/.hermes/plugins/hermes-edu
+# 2. 链接插件
+ln -s $(pwd) ~/.hermes/plugins/hermes-edu
 
-# 3. 配置 API Key
-echo "DEEPSEEK_API_KEY=sk-xxx" >> ~/.hermes/.env
-
-# 4. 启用插件
+# 3. 启用插件
 hermes plugins enable hermes-edu
 
-# 5. 启动
+# 4. 启动 Hermes Dashboard
+hermes dashboard --port 8842
+
+# 或 CLI 模式
 hermes --skill hermes-edu:student-tutor
 ```
-
-### 配置
 
 编辑 `~/.hermes/config.yaml`：
 
@@ -66,7 +85,7 @@ plugins:
     - hermes-edu
 
 model:
-  provider: deepseek        # 或 anthropic / openai / openrouter
+  provider: deepseek
   default: deepseek-chat
 ```
 
